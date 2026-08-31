@@ -1,0 +1,1046 @@
+\documentclass[conference,onecolumn]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx,array}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage{etoolbox}
+\usepackage{url}
+\usepackage[hidelinks,unicode,pdfencoding=auto,bookmarksnumbered]{hyperref}
+\usepackage{xcolor}
+
+\hypersetup{
+  pdftitle={Exact Basis-Compressed Savin Decoding over GF(2-to-the-p) on Bit-Wise Erasure Channels},
+  pdfauthor={Kenta Kasai},
+  pdfsubject={Exact nonbinary LDPC decoding on the bit-wise binary erasure channel},
+  pdfkeywords={nonbinary LDPC, binary erasure channel, Savin decoder, sum-product algorithm}
+}
+
+\theoremstyle{definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\newtheorem{example}{Example}
+\AtBeginEnvironment{theorem}{\pushQED{\qed}}
+\AtEndEnvironment{theorem}{\popQED}
+\AtBeginEnvironment{lemma}{\pushQED{\qed}}
+\AtEndEnvironment{lemma}{\popQED}
+\AtBeginEnvironment{proposition}{\pushQED{\qed}}
+\AtEndEnvironment{proposition}{\popQED}
+\AtBeginEnvironment{definition}{\pushQED{\qed}}
+\AtEndEnvironment{definition}{\popQED}
+\AtBeginEnvironment{example}{\pushQED{\qed}}
+\AtEndEnvironment{example}{\popQED}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\supp}{\operatorname{supp}}
+
+\title{Exact Basis-Compressed Savin Decoding over $\F_{2^p}$ on Bit-Wise Erasure Channels}
+
+\author{\IEEEauthorblockN{Kenta Kasai}
+\IEEEauthorblockA{Institute of Science Tokyo\\
+Tokyo, Japan\\
+kenta@ict.eng.isct.ac.jp}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For a nonbinary low-density parity-check (LDPC) code transmitted through a
+bit-wise binary erasure channel (BEC), each message of the Savin decoder is a
+nonempty affine set of candidate symbols.  The extended binary representation
+uses $2^p-1$ trace coordinates and simplex-code constraints for an alphabet of
+size $q=2^p$.  Their closure is a binary subspace, but storing it explicitly
+retains dependence on $q$.  We represent each message exactly by at most $p$
+rows of an augmented reduced row echelon form (RREF), where $(a,b)$ specifies
+$\Tr(aX)=b$.  Variable-node updates are spans, and
+check-node updates are intersections of coefficient-scaled subspaces computed
+by binary nullspace elimination; neither operation enumerates the nonzero
+field elements.  We prove iteration-wise support equivalence among the affine
+candidate-set decoder, the extended-binary decoder with closure under all
+simplex-code constraints, the exact
+nonbinary sum-product algorithm (SPA), and the proposed decoder.  A directed
+message requires at most $p(p+1)$ bits of message data, and prefix--suffix processing
+gives $O(Ep^3)$ bit complexity per flooding iteration.  Tests over $\F_{256}$
+compare all four realizations for every one of the $2^{16}$ erasure patterns of
+a two-symbol check.  A separate paired Monte Carlo test compares the
+candidate-set and compressed realizations under common erasure patterns.  Every
+compared posterior support and decoding decision is identical.
+\end{abstract}
+
+\begin{IEEEkeywords}
+binary erasure channel, nonbinary LDPC code, Savin decoder, sum-product
+algorithm, finite fields, exact message compression
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Nonbinary low-density parity-check (LDPC) codes extend binary sparse-graph
+codes by assigning symbols and edge labels from a larger finite field.  This
+extension can improve finite-length performance, but exact message processing
+usually grows with the alphabet size.  Early work introduced nonbinary LDPC
+codes and their sum-product algorithm (SPA)~\cite{davey1998}; later work gave
+Fourier-domain implementations and explicit complexity reductions for exact
+and approximate decoding~\cite{declercq2007}.
+
+The bit-wise binary erasure channel (BEC) has a more specific algebraic
+structure.  The candidate symbols in a decoder message form an affine binary
+subspace, and the variable- and check-node operations can be written as set
+intersection and weighted additive set sum, respectively~\cite{savin2008}.
+An extended binary representation was subsequently introduced in which every
+nonzero trace coordinate is present and the coordinates associated with one
+symbol satisfy the constraints of a simplex code~\cite{savin2009}.  Enforcing
+these constraints to closure recovers all binary linear consequences of the known coordinates,
+and the resulting erasure decoder is equivalent to the nonbinary decoder with
+complexity linear in the alphabet size~\cite{savin2009}.
+
+Yu, Chen, and Wei subsequently used inverse matrix-label operations on a
+binary-image decoding tree and reported check-sum complexity polynomial in
+$p=\log_2 q$, together with a convergence-oriented code-design analysis
+~\cite{yu2012}.  That decoder motivates a different binary-image schedule.
+The present question is narrower: how to represent every affine extrinsic
+message canonically, including its offset, and apply the Savin candidate-set
+updates without materializing either $q$ candidates or $q-1$ trace
+coordinates.
+
+These results establish the affine candidate-set description and a procedure
+that materializes the closure of the recovered trace coordinates in time
+linear in the alphabet size.
+They do not formulate the extrinsic updates directly on the canonical
+augmented basis used here.  Coefficients alone
+omit the trace values that distinguish affine cosets.  An exact compressed
+representation must therefore preserve both the coefficient subspace and its
+linear value map throughout all local updates.
+
+This paper provides that representation and its local update rules.  It uses a
+canonical binary row basis with trace values, derives variable updates as
+consistent constraint spans and check updates as scaled-subspace intersections,
+and proves iteration-wise support equivalence to the candidate-set decoder,
+the extended-binary decoder with simplex-code constraint closure, and exact
+nonbinary SPA.  It also gives storage and prefix--suffix complexity bounds and
+verifies full-message equality in exhaustive and paired tests over an
+eight-dimensional field.  The contribution is the canonical augmented-RREF
+representation, its non-enumerative updates, and the four-way equivalence proof,
+not the previously known affine closure itself.
+
+Section II defines the code, channel, three conventional decoders, and message
+semantics.  Section III gives the proposed compressed representation and local
+updates.  Section IV proves the equivalence results.  Section V presents the
+engineering consequences, verification methodology and results, limitations
+of the evidence, and conclusion.
+
+\section{Code, Conventional Decoders, and BEC Messages}
+
+\subsection{Nonbinary LDPC Code and Bit-Wise BEC}
+
+This subsection defines the nonbinary LDPC code in \eqref{eq:code}, its
+check-node constraints in \eqref{eq:check}, and the bit-wise BEC channel
+candidate set in \eqref{eq:channel-candidate}, which initializes iterative
+decoding.
+
+Let $q=2^p$ for arbitrary $p\geq1$.  The parity-check matrix
+$H=(h_{mn})\in\F_q^{M\times N}$ defines the nonbinary linear code
+\begin{equation}
+ \mathsf C(H)=\{\boldsymbol X=(X_0,\ldots,X_{N-1})^{\mathsf T}\in\F_q^N:
+ H\boldsymbol X=\boldsymbol0\}.
+ \label{eq:code}
+\end{equation}
+All vectors in this paper are column vectors and are typeset in bold.
+Its $m$th parity-check equation is
+\begin{equation}
+  \sum_{n\in\mathcal N(m)}h_{mn}X_n=0.
+  \label{eq:check}
+\end{equation}
+We write the Tanner-graph neighborhoods as
+$\mathcal N(m)=\{n:h_{mn}\ne0\}$ and
+$\mathcal N(n)=\{m:h_{mn}\ne0\}$.  Every edge $(m,n)$ therefore has a
+nonzero, invertible label $h_{mn}$.
+
+View $\F_q$ as a $p$-dimensional vector space over $\F_2$, and fix a binary
+basis $\mathcal B=(\beta_0,\ldots,\beta_{p-1})$.  Write
+$X_n=\sum_{t=0}^{p-1}x_{n,t}\beta_t$.  For the bit-wise BEC output, let
+$\mathcal R_n\subseteq\{0,\ldots,p-1\}$ be the set of received coordinates and
+$y_{n,t}\in\F_2$ their values.  The channel candidate set is
+\begin{equation}
+ \mathcal C_n^{\mathrm{ch}}
+ =\left\{\sum_{t=0}^{p-1}z_t\beta_t:
+ z_t=y_{n,t}\ \text{for every }t\in\mathcal R_n\right\}.
+ \label{eq:channel-candidate}
+\end{equation}
+No constraint is imposed on an erased coordinate $t\notin\mathcal R_n$.
+
+\subsection{Candidate-Set Savin Decoder and Its Messages}
+\label{sec:candidate-savin}
+
+This subsection specifies the uncompressed candidate-set decoder that serves
+as the reference semantics for all later representations.  Equations
+\eqref{eq:candidate-check}, \eqref{eq:candidate-variable}, and
+\eqref{eq:candidate-posterior} define, respectively, the check-to-variable,
+variable-to-check, and posterior candidate sets.  Their known affine-closure
+property, recalled after \eqref{eq:candidate-posterior}, identifies the class
+of messages to be represented without enumeration.  Following
+\cite{savin2008}, the decoder passes candidate sets rather than probability
+vectors.  At a check node, the non-target symbols range over their incoming
+candidate sets; the parity-check equation determines the target symbol, and
+the output collects every value obtainable in this way.  At a variable node,
+only candidates consistent with the channel observation and all other
+incoming checks are retained.  Excluding the destination edge from each
+update makes these messages extrinsic.
+
+A directed
+edge message $\mathcal C_{n\to m}$ or $\mathcal C_{m\to n}$ is the set of
+values of $X_n$ consistent with the corresponding local information.  Set
+$\mathcal C_{n\to m}^{(0)}=\mathcal C_n^{\mathrm{ch}}$.  In flooding iteration
+$\ell\geq1$, first update every check-to-variable message by
+\begin{equation}
+ \mathcal C_{m\to i}^{(\ell)}
+ =h_{mi}^{-1}\!\sum_{j\in\mathcal N(m)\setminus\{i\}}
+ h_{mj}\mathcal C_{j\to m}^{(\ell-1)},
+ \label{eq:candidate-check}
+\end{equation}
+and then update every variable-to-check message by
+\begin{equation}
+ \mathcal C_{n\to m}^{(\ell)}
+ =\mathcal C_n^{\mathrm{ch}}\cap
+ \bigcap_{m'\in\mathcal N(n)\setminus\{m\}}
+ \mathcal C_{m'\to n}^{(\ell)}.
+ \label{eq:candidate-variable}
+\end{equation}
+Here $hS=\{hx:x\in S\}$, and $\sum_jS_j$ denotes additive set sum in
+$\F_q$.  An empty set sum is $\{0\}$, and an empty intersection of subsets of
+$\F_q$ is $\F_q$.  The posterior candidate set after iteration $\ell$ is
+\begin{equation}
+ \mathcal C_n^{\mathrm{post},(\ell)}
+ =\mathcal C_n^{\mathrm{ch}}\cap
+ \bigcap_{m\in\mathcal N(n)}\mathcal C_{m\to n}^{(\ell)}.
+ \label{eq:candidate-posterior}
+\end{equation}
+\medskip\noindent\textbf{Representation and node computations.}
+In the explicit reference implementation, a directed candidate set is a
+$q$-bit indicator vector.  At a degree-$d_v$ variable node,
+\eqref{eq:candidate-variable} is a coordinatewise AND of the channel mask and
+the non-destination input masks.  Prefix and suffix intersections produce all
+extrinsic masks and the posterior mask in $O(d_vq)$ bit operations.  At a
+degree-$d_c$ check node, multiplication by a nonzero field coefficient
+permutes the $q$ indicator positions, and a pairwise additive set sum is
+formed by enumerating at most $q^2$ symbol pairs.  Because set sum is
+associative, prefix and suffix set sums produce all outputs of
+\eqref{eq:candidate-check} in $O(d_cq^2)$ elementary operations.  Thus this
+explicit representation uses $q$ bits per directed message and, for bounded
+node degrees, $O(Eq^2)$ operations per flooding iteration.  These are costs
+of the stated reference implementation, not lower bounds for every possible
+representation of an affine candidate set.
+
+One flooding iteration applies \eqref{eq:candidate-check} on every check edge,
+then \eqref{eq:candidate-variable} on every variable edge, and finally
+evaluates \eqref{eq:candidate-posterior}.  The iterations continue until no
+directed message changes or a prescribed iteration limit is reached.  Decoding
+succeeds when every final posterior set is a singleton; otherwise it fails for
+that frame.  Together with channel initialization
+\eqref{eq:channel-candidate}, \eqref{eq:candidate-check}--
+\eqref{eq:candidate-posterior} are the candidate-set Savin decoding updates
+used throughout this paper~\cite{savin2008}.
+
+For observations consistent with at least one codeword, every channel set,
+directed edge message, and posterior set produced by these updates is a
+nonempty $\F_2$-affine subspace after every flooding iteration.  This affine
+closure property is established in~\cite[Sec.~III-A]{savin2008} and is also
+stated for the extended representation in~\cite[Sec.~II-C]{savin2009}.
+Therefore, no more general class of sets is needed during decoding.  The next
+two subsections define the other conventional decoders compared in this paper.
+Section~\ref{sec:trace-messages} then describes each affine set by trace
+equations, and Section~III gives the proposed canonical finite representation.
+
+\subsection{\texorpdfstring{$(q-1)$}{(q-1)}-Coordinate Extended-Binary Savin Decoder}
+\label{sec:extended-binary}
+
+This subsection states the extended-binary decoder of~\cite{savin2009} in the
+notation used for the comparison.  That work gives a symbol-state schedule and
+notes that extrinsic symbol processing does not change BEC decoding
+~\cite[Sec.~II-C, Remark~3]{savin2009}.  We use this extrinsic form so that
+directed edge messages can be compared after each flooding update.  Equations
+\eqref{eq:extended-simplex} and \eqref{eq:extended-check} specify its
+within-symbol closure and check update, respectively.  For every symbol $X_n$
+and every nonzero
+$a\in\F_q$, introduce the trace coordinate
+$\alpha_{n,a}=\Tr(aX_n)\in\F_2$.  A directed message contains one ternary
+state in $\{?,0,1\}$ for each $a\in\F_q^*$, where ``?'' denotes an erased
+coordinate.  If received channel coordinates imply
+$a=\sum_{t\in\mathcal R_n}\lambda_t\beta_t^*$, then the channel state at $a$
+is known and equals $\bigoplus_t\lambda_ty_{n,t}$; otherwise it is initially
+erased.  We use the implicit coordinate $\alpha_{n,0}=0$ when stating the
+simplex-code relations.
+
+Within each symbol, the simplex-code constraints
+\begin{equation}
+ \alpha_{n,a+b}=\alpha_{n,a}\oplus\alpha_{n,b}
+ \label{eq:extended-simplex}
+\end{equation}
+are propagated to closure whenever the two coordinates on the right are
+known.  For the check edge $(m,i)$ and target coordinate $a\ne0$, put
+$u=ah_{mi}^{-1}$.  The check-to-variable coordinate is updated by
+\begin{equation}
+ E_{m\to i}^{(\ell)}(a)=
+ \bigoplus_{j\in\mathcal N(m)\setminus\{i\}}
+ E_{j\to m}^{(\ell-1)}(uh_{mj})
+ \label{eq:extended-check}
+\end{equation}
+if every term on the right is known, and is erased otherwise.  This rule is
+the binary erasure update obtained by taking the trace of $u$ times
+\eqref{eq:check}.  A variable-to-check message is formed from the channel
+states and all incoming check states except the destination, after which
+\eqref{eq:extended-simplex} is propagated to closure.  The posterior uses all
+incoming checks and the same closure.  The decoder alternates all extended
+check updates with all extrinsic variable closures until no state changes or
+the iteration limit is reached.  It succeeds exactly when the posterior of
+every symbol contains $p$ independent known trace coordinates, equivalently
+when the symbol is unique.
+
+\medskip\noindent\textbf{Representation and node computations.}
+A directed message contains $q-1$ ternary states, or at most $2(q-1)$ bits
+under a fixed two-bit encoding of $\{?,0,1\}$.  At a degree-$d_v$ variable
+node, channel and incoming states are combined coordinatewise; prefix and
+suffix combinations form all extrinsic inputs in $O(d_vq)$ coordinate
+operations.  For each resulting message, simplex closure can be generated in
+at most $q-1$ coordinate constructions, so all $d_v$ outgoing closures cost
+$O(d_vq)$ operations.  At a degree-$d_c$ check node, for each of the $q-1$
+coordinates, the known-value XOR and erasure count give all extrinsic outputs
+in $O(d_c)$ operations; the coefficient labels only permute coordinates.
+Consequently, all check outputs cost $O(d_cq)$ operations and one
+bounded-degree flooding iteration costs $O(Eq)$, in agreement with the
+linear-in-$q$ construction of~\cite[Th.~10]{savin2009}.
+
+\subsection{Exact Nonbinary Sum-Product Algorithm}
+\label{sec:exact-spa}
+
+This subsection defines the full $q$-component sum-product algorithm (SPA)
+used in the comparison~\cite{davey1998,declercq2007}.  Its check, variable, and
+posterior updates are \eqref{eq:spa-check}--\eqref{eq:spa-posterior}.  Let the channel
+likelihood $\lambda_n(x)$ be uniform on
+$\mathcal C_n^{\mathrm{ch}}$ and zero outside it, and initialize
+$Q_{n\to m}^{(0)}(x)=\lambda_n(x)$.  The flooding check update is
+\begin{equation}
+ Q_{m\to i}^{(\ell)}(x)\propto
+ \sum_{\substack{(x_j)_{j\ne i}:\\
+ h_{mi}x+\sum_{j\ne i}h_{mj}x_j=0}}
+ \prod_{j\ne i}Q_{j\to m}^{(\ell-1)}(x_j),
+ \label{eq:spa-check}
+\end{equation}
+where every index $j\ne i$ ranges over $\mathcal N(m)\setminus\{i\}$.  The
+variable and posterior updates are
+\begin{align}
+ Q_{n\to m}^{(\ell)}(x)&\propto \lambda_n(x)
+ \prod_{m'\in\mathcal N(n)\setminus\{m\}}Q_{m'\to n}^{(\ell)}(x),
+ \label{eq:spa-variable}\\
+ Q_n^{\mathrm{post},(\ell)}(x)&\propto \lambda_n(x)
+ \prod_{m\in\mathcal N(n)}Q_{m\to n}^{(\ell)}(x).
+ \label{eq:spa-posterior}
+\end{align}
+Each proportionality denotes normalization to unit sum.  Iteration and
+termination follow the flooding convention of
+Section~\ref{sec:candidate-savin}; decoding succeeds when every posterior
+support is a singleton.  Here ``exact SPA'' means that no entries of the
+$q$-component local messages are discarded or approximated.  It does not mean
+exact global maximum a posteriori inference on a Tanner graph with cycles.
+
+\medskip\noindent\textbf{Representation and node computations.}
+A directed SPA message contains $q$ nonnegative real values, represented by
+$q$ floating-point words in a numerical implementation.  At a degree-$d_v$
+variable node, prefix and suffix elementwise products form all extrinsic
+vectors and the posterior vector in $O(d_vq)$ real operations, including
+normalization.  At a degree-$d_c$ check node, field-label multiplication
+permutes vector indices and \eqref{eq:spa-check} is additive convolution on
+the group $(\F_2^p,+)$.  A $q$-point Walsh--Hadamard transform costs
+$O(q\log q)$ operations.  Transform-domain prefix and suffix products,
+together with one inverse transform per outgoing edge, therefore produce all
+check outputs in $O(d_cq\log q)$ operations.  Hence a bounded-degree flooding
+iteration costs $O(Eq\log q)$; direct convolution would instead require
+$O(q^2)$ operations per pairwise convolution.
+
+\subsection{Trace-Constraint Messages}
+\label{sec:trace-messages}
+
+This subsection expresses each affine candidate set by linear trace
+constraints.  Equation \eqref{eq:dual} converts binary coordinates into trace
+equations, and \eqref{eq:field}--\eqref{eq:dual-values} instantiate this
+conversion over $\F_{256}$.  Equation \eqref{eq:affine} defines the candidate
+set represented by $(K,f)$.  Proposition~\ref{prop:message-space}, through
+\eqref{eq:message-space-map}--\eqref{eq:rank-cardinality}, proves that this
+description is exact; \eqref{eq:message-rank} then records the message rank
+used throughout the paper.
+
+Let $\mathcal B^*=(\beta_0^*,\ldots,\beta_{p-1}^*)$ be the trace-dual basis of
+$\mathcal B$, characterized by~\cite{lidl1997}
+\begin{equation}
+  \Tr(\beta_s^*\beta_t)=\delta_{st},\qquad
+  \Tr(z)=\sum_{i=0}^{p-1}z^{2^i}.
+  \label{eq:dual}
+\end{equation}
+Consequently, $X=\sum_t x_t\beta_t$ implies
+$x_t=\Tr(\beta_t^*X)$.  Polynomial coordinates and dual trace coefficients
+must not be conflated.  Receiving coordinate $x_{n,t}$ in
+\eqref{eq:channel-candidate} supplies exactly the trace equation
+$\Tr(\beta_t^*X_n)=x_{n,t}$; an erased coordinate supplies no equation.
+
+\begin{example}[Ordered trace-dual basis of $\F_{256}$]
+Let $p=8$ and represent field elements by degree-less-than-eight polynomials in
+\begin{equation}
+ \F_{256}\cong\F_2[x]/(x^8+x^4+x^3+x+1).
+ \label{eq:field}
+\end{equation}
+Hexadecimal strings in this paper abbreviate elements of this quotient field;
+they are not values on which integer arithmetic is performed.  For the byte
+$c=\sum_{t=0}^7c_t2^t$, define
+\begin{equation}
+ (c_7c_6\cdots c_0)_2\ \longleftrightarrow\
+ c(x)=\sum_{t=0}^7c_tx^t,\qquad c_t\in\F_2.
+ \label{eq:hex-polynomial}
+\end{equation}
+For example,
+\begin{equation}
+ \mathtt{29}=00101001_2\longleftrightarrow x^5+x^3+1,\qquad
+ \mathtt{05}=00000101_2\longleftrightarrow x^2+1.
+ \label{eq:hex-examples}
+\end{equation}
+Addition is coefficientwise exclusive-or (XOR), so
+$\mathtt{29}+\mathtt{05}=\mathtt{2c}$; multiplication is polynomial
+multiplication reduced modulo $x^8+x^4+x^3+x+1$.  For
+$\mathcal B=(1,x,\ldots,x^7)$, the ordered trace-dual basis in hexadecimal
+polynomial coordinates is
+\begin{equation}
+ \mathcal B^*=(\mathtt{29},\mathtt{b0},\mathtt{58},\mathtt{05},
+ \mathtt{a6},\mathtt{53},\mathtt{a4},\mathtt{52})_{16}.
+ \label{eq:dual-values}
+\end{equation}
+The order matters: observing coordinate $x_0$ gives
+$\Tr(\mathtt{29}X)=x_0$, while observing $x_3$ gives
+$\Tr(\mathtt{05}X)=x_3$.  The bit representation of a field element must not
+be identified with its dual trace coefficient.
+\end{example}
+
+\begin{definition}[Trace-constraint message and candidate set]
+For a coefficient subspace $K\leq\F_q$ and a linear map $f:K\to\F_2$, the
+pair $(K,f)$ is called a \emph{trace-constraint message}.  Its candidate set is
+\begin{equation}
+ \mathcal A(K,f)=\{x\in\F_q:\Tr(ax)=f(a)\ \text{for every }a\in K\}.
+ \label{eq:affine}
+\end{equation}
+For $a\in K$, we call $a$ a \emph{trace coefficient} and $f(a)$ its
+associated \emph{known trace value}.  Thus $(K,f)$ specifies the family of
+known trace equations $\Tr(aX)=f(a)$ indexed by $a\in K$.
+\end{definition}
+
+The relation between recovered linear combinations and affine sets of
+eligible symbols appears in~\cite[Sec.~IV]{savin2009}.  The following
+proposition isolates the canonical algebraic form needed here.  It is an
+elementary consequence of the nondegenerate trace pairing~\cite{lidl1997} and
+finite-dimensional annihilator duality; the short proof identifies the unique
+inverse used by the compressed representation.
+
+\begin{proposition}[Bijection between messages and affine subspaces]
+\label{prop:message-space}
+Under the absolute-trace pairing $\langle a,x\rangle=\Tr(ax)$, the map
+\begin{equation}
+ \Phi:(K,f)\longmapsto\mathcal A(K,f)
+ \label{eq:message-space-map}
+\end{equation}
+is a bijection between all trace-constraint messages with $K\leq\F_q$ and
+$f\in\operatorname{Hom}_{\F_2}(K,\F_2)$ and all nonempty
+$\F_2$-affine subspaces of $\F_q$.  Specifically, the unique message
+corresponding to $A=x_0+V$ is
+\begin{equation}
+ K=V^\perp,\qquad f(a)=\Tr(ax_0),\qquad V=K^\perp.
+ \label{eq:canonical}
+\end{equation}
+Moreover, if $r=\dim_{\F_2}K$, then
+\begin{equation}
+ \dim_{\F_2}V=p-r,\qquad |\mathcal A(K,f)|=2^{p-r}.
+ \label{eq:rank-cardinality}
+\end{equation}
+\end{proposition}
+\begin{proof}
+The trace pairing is nondegenerate.  Hence the linear map
+$T_K:\F_q\to K^*$ defined by $T_K(x)(a)=\Tr(ax)$ is surjective and has kernel
+$K^\perp$.  Therefore $T_K^{-1}(f)$ is nonempty for every $f\in K^*$ and is
+the uniquely determined coset $x_0+K^\perp$.  Conversely, the coefficients
+$a$ for which $\Tr(ax)$ is constant on $A=x_0+V$ are exactly $V^\perp$, and
+the constant is $\Tr(ax_0)$.  Thus \eqref{eq:canonical} is the inverse map.
+Finally, nondegeneracy gives $\dim K^\perp=p-\dim K$, proving
+\eqref{eq:rank-cardinality}.
+\end{proof}
+
+Thus the coefficient domain specifies the direction of the candidate set,
+whereas the value map specifies its coset.  Both components are necessary for
+an exact message representation.
+
+\medskip\noindent\textbf{Meaning of message rank.}
+By Proposition~\ref{prop:message-space}, define
+\begin{equation}
+ r:=\rank(K)=\dim_{\F_2}K,\qquad 0\leq r\leq p.
+ \label{eq:message-rank}
+\end{equation}
+Every message can be stored in at most $p$ rows, but not every message has rank
+$p$: the actual number of nonzero basis rows is $r$.  A rank-$r$ message leaves
+$p-r$ binary degrees of freedom and has $2^{p-r}$ candidates.  Only rank $p$
+gives $K=\F_q$ and one candidate.  The symbol is then recovered by solving the
+$p$ binary equations $\Tr(a_iX)=b_i$; uniqueness follows from nondegeneracy of
+the trace pairing.
+
+\begin{example}[Channel affine set over $\F_{256}$]
+In Example~1, suppose only $x_0=1$ and $x_3=0$ are received.  Then
+$K^{\mathrm{ch}}=\operatorname{span}\{\mathtt{29},\mathtt{05}\}$,
+$f(\mathtt{29})=1$, and $f(\mathtt{05})=0$.  The candidate set is
+$\{X:\Tr(\mathtt{29}X)=1,\ \Tr(\mathtt{05}X)=0\}$.  Its rank is two, so it
+contains $2^{8-2}=64$ symbols.  Linearity gives
+$f(\mathtt{2c})=f(\mathtt{29}+\mathtt{05})=1$ without enumeration.  This is a
+rank-two message occupying two rows of an at-most-eight-row representation.
+If all eight coordinates are received, the eight dual-basis elements span
+$K^{\mathrm{ch}}=\F_{256}$, the rank is eight, and the unique symbol is
+$X=\sum_{t=0}^7x_t\beta_t=\sum_{t=0}^7x_tx^t$.
+\end{example}
+
+\section{Basis-Compressed Decoder}
+\label{sec:basis-compressed}
+
+\subsection{Augmented-RREF Message Representation}
+
+A message consists of at most $p$ pairs
+\begin{equation}
+  (a_1,b_1),\ldots,(a_r,b_r),\qquad b_i=f(a_i),
+\end{equation}
+where each pair represents the linear trace constraint
+$\Tr(a_iX)=b_i$.  The coefficient rows are maintained in binary reduced row echelon form
+(RREF).  Inserting $(a,b)$
+performs Gaussian elimination on both the coefficient and value.  A zero
+coefficient with value one signals an inconsistency.  Membership and $f(a)$ are
+obtained by reducing $a$ through the same rows.  The RREF is canonical, so
+message equality and fixed-point detection do not depend on insertion order
+once the binary coordinate order is fixed.
+
+Each coefficient $a_i\in\F_q$ occupies $p$ bits and its value $b_i$ occupies
+one bit.  Hence a rank-$r$ message uses $r(p+1)$ bits for its nonzero augmented
+rows and, because $r\leq p$, at most
+\begin{equation}
+ p(p+1)\ \text{bits}
+ \label{eq:message-storage}
+\end{equation}
+in a fixed $p$-row representation.  Unused rows are zero, so the rank and
+pivot positions are recoverable from the RREF; no $q$-entry candidate vector
+is part of the message.  This is an exact representation, not a truncation of
+the candidate set.
+
+For channel initialization, a received coordinate $x_{n,t}$ inserts
+$(\beta_t^*,x_{n,t})$; an erased coordinate inserts nothing.  This gives
+$(K_n^{\mathrm{ch}},f_n^{\mathrm{ch}})$ exactly, without first constructing a
+$q$-entry candidate vector.  Initialize every variable-to-check message on an
+edge incident to $n$ with this channel message; the uninformative
+check-to-variable message has domain $\{0\}$ and the zero value map.
+
+\begin{example}[Augmented RREF over $\F_{256}$]
+With a fixed most-significant-pivot order, the channel message in Example~2 is
+already in RREF with rows $(\mathtt{29},1)$ and $(\mathtt{05},0)$:
+\begin{equation}
+ \left[\begin{array}{c|c}
+  \mathtt{29}&1\\[-1mm]
+  \mathtt{05}&0
+ \end{array}\right]_{16}
+ \equiv
+ \left[\begin{array}{c|c}
+  00101001&1\\[-1mm]
+  00000101&0
+ \end{array}\right]_{2}.
+ \label{eq:rref-example}
+\end{equation}
+On the left, coefficients are $\F_{256}$ elements abbreviated in hexadecimal;
+on the right, they are the eight-dimensional binary coefficient vectors on
+which RREF is performed.  To test membership of
+$\mathtt{2c}=\mathtt{29}\mathbin{\oplus}\mathtt{05}$ and evaluate its value,
+initialize an evaluation register to zero and reduce
+\begin{equation}
+ (\mathtt{2c}\mid0)\xrightarrow{\oplus(\mathtt{29}\mid1)}
+ (\mathtt{05}\mid1)\xrightarrow{\oplus(\mathtt{05}\mid0)}
+ (\mathtt{00}\mid1).
+ \label{eq:rref-eval-example}
+\end{equation}
+The coefficient reduces to zero, so membership is true, and the value register
+gives $f(\mathtt{2c})=1$.  The final one is not a contradiction because this is
+evaluation, not insertion of a new equation.  By contrast, $\mathtt{b0}$ does
+not reduce to zero and is outside this rank-two domain.  The calculation shows
+why values, not only coefficient vectors, must accompany every row operation.
+\end{example}
+
+\subsection{Variable-Node Update}
+
+The extrinsic variable-to-check message is
+\begin{equation}
+K_{n\to m}=\operatorname{span}\!\left(
+K_n^{\mathrm{ch}}\cup
+\bigcup_{m'\in\mathcal N(n)\setminus\{m\}}K_{m'\to n}
+\right),
+\label{eq:variable}
+\end{equation}
+with values carried through row elimination.  The posterior domain is
+\begin{equation}
+ K_n^{\mathrm{post}}=\operatorname{span}\!\left(
+ K_n^{\mathrm{ch}}\cup\bigcup_{m\in\mathcal N(n)}K_{m\to n}
+ \right),
+ \label{eq:compressed-posterior}
+\end{equation}
+again with the induced value map.  The following lemma relates this basis operation to the
+candidate-set intersection in \eqref{eq:candidate-variable}.
+
+Operationally, the node inserts the channel rows and the non-destination
+incoming rows into one augmented RREF.  A dependent row with the same value
+changes nothing, whereas a dependent row with the opposite value reports an
+inconsistency.  One row insertion costs $O(p^2)$ bit operations, and merging
+two at-most-$p$-row messages costs $O(p^3)$ bits.  For a variable of degree
+$d_v$, prefix and suffix cumulative merges under this associative consistent-
+span operation produce every extrinsic output and the posterior in
+$O(d_vp^3)$ bit operations.  Recomputing each destination independently would
+instead cost $O(d_v^2p^3)$.
+
+\begin{example}[Variable-node update over $\F_{256}$]
+Suppose the inputs other than the target edge are the channel space from
+Example~2,
+$\operatorname{span}\{(\mathtt{29},1),(\mathtt{05},0)\}$, and a check message
+$\operatorname{span}\{(\mathtt{b0},1)\}$.  Elimination on the augmented rows gives the
+canonical basis
+$\{(\mathtt{99},0),(\mathtt{29},1),(\mathtt{05},0)\}$.  Indeed,
+$\mathtt{99}=\mathtt{b0}\mathbin{\oplus}\mathtt{29}$ and the associated value
+is $1\oplus1=0$.  The rank increases to three and the candidate count halves
+from 64 to $2^{8-3}=32$.
+\end{example}
+
+\begin{lemma}
+\label{lem:span-intersection}
+For mutually consistent trace-constraint messages $(K_i,f_i)$,
+\begin{equation}
+ \mathcal A\!\left(\operatorname{span}_i K_i,f\right)
+ =\bigcap_i\mathcal A(K_i,f_i),
+ \label{eq:span-intersection}
+\end{equation}
+where $f$ is the unique linear extension of the $f_i$.
+\end{lemma}
+\begin{proof}
+Every point in the right-hand side satisfies each generating trace equation and
+hence every binary linear combination of them.  Conversely, the generators of
+each $K_i$ belong to the span, so every point in the left-hand side satisfies
+all original equations.  Consistency makes the linear extension $f$ well
+defined; in the implementation a conflicting dependent equation is rejected.
+\end{proof}
+
+Lemma~\ref{lem:span-intersection} therefore shows that the basis operation in
+\eqref{eq:variable} performs exactly the required candidate-set intersection.
+Under the flooding order of Section~\ref{sec:candidate-savin}, decoding stops
+when no directed augmented RREF changes and succeeds when every domain in
+\eqref{eq:compressed-posterior} has rank $p$.
+
+\subsection{Check-Node Update}
+
+To derive a trace equation for $X_i$ from \eqref{eq:check}, multiply the
+entire check equation by $u$ and take its trace.  The output coefficient is
+$uh_{mi}$, and the output value is the XOR of the trace values with
+coefficients $uh_{mj}$ over $j\ne i$.  Such an equation is available only if
+every non-target input message contains its corresponding coefficient.
+
+Fix check $m$ and target neighbor $i$.  For every $j\neq i$, define
+\begin{align}
+ L_j &= h_{mj}^{-1}K_{j\to m}, \\
+ g_j(u) &= f_{j\to m}(u h_{mj}),\qquad u\in L_j.
+ \label{eq:transform}
+\end{align}
+The usable coefficient domain is
+\begin{equation}
+ U_{m\to i}=\bigcap_{j\in\mathcal N(m)\setminus\{i\}}L_j.
+ \label{eq:domain}
+\end{equation}
+For each $u\in U_{m\to i}$, taking the trace of $u$ times
+\eqref{eq:check} yields
+\begin{align}
+ a &= u h_{mi}, \\
+ f_{m\to i}(a) &= \mathop{\bigoplus}_{j\neq i}g_j(u), \\
+ K_{m\to i} &= h_{mi}U_{m\to i}.
+ \label{eq:check-update}
+\end{align}
+The first line gives the output coefficient, the second its trace value, and
+the third the complete coefficient domain of the output message.
+
+\begin{example}[Coefficient scaling over $\F_{256}$]
+Consider the degree-two check $X_1+\mathtt{02}X_2=0$, and suppose the input
+message contains the trace equation $\Tr(\mathtt{29}X_2)=b$.
+Equation~\eqref{eq:transform} gives
+$U_{m\to1}=\mathtt{02}^{-1}\operatorname{span}\{\mathtt{29}\}
+=\operatorname{span}\{\mathtt{99}\}$ because
+$\mathtt{02}\cdot\mathtt{99}=\mathtt{29}$ in \eqref{eq:field}.  Hence the
+output has $K_{m\to1}=\operatorname{span}\{\mathtt{99}\}$ and
+$f_{m\to1}(\mathtt{99})=b$, representing
+$\Tr(\mathtt{99}X_1)=\Tr(\mathtt{29}X_2)=b$.
+\end{example}
+
+An intersection of two domains can be computed with their basis vectors stored
+as the columns of the binary matrices $\boldsymbol B_1$ and
+$\boldsymbol B_2$.  It is obtained from the nullspace of
+\begin{equation}
+  [\boldsymbol B_1\ -\boldsymbol B_2]
+  \begin{bmatrix}\boldsymbol c_1\\\boldsymbol c_2\end{bmatrix}
+  =\boldsymbol0.
+  \label{eq:nullspace}
+\end{equation}
+A null vector produces the common element
+$\boldsymbol B_1\boldsymbol c_1=\boldsymbol B_2\boldsymbol c_2$ and the XOR
+of the two value maps.  The matrix has $p$ rows and at most $2p$ columns.  Hence
+the operation uses only binary basis elimination and never enumerates the
+$q-1$ nonzero field elements.
+
+To compute all outputs of a degree-$d_c$ check without repeating the same
+intersections, combine transformed input objects by
+\begin{equation}
+ (L,g)\boxplus(L',g')
+ =\left(L\cap L',\,[u\mapsto g(u)\oplus g'(u)]_{u\in L\cap L'}\right).
+ \label{eq:prefix}
+\end{equation}
+This operation is associative and has identity $(\F_q,0)$.  Prefix and suffix
+combinations
+$\mathcal P_i=\boxplus_{j<i}(L_j,g_j)$ and
+$\mathcal S_i=\boxplus_{j>i}(L_j,g_j)$ give
+$\mathcal U_i=\mathcal P_i\boxplus\mathcal S_i$; its domain is
+$U_{m\to i}$ and its value map is the XOR in \eqref{eq:check-update}.  The
+final scaling by $h_{mi}$ produces the outgoing RREF message.  A transformed
+basis and a two-space intersection each cost $O(p^3)$ bits with straightforward
+$O(p^2)$ polynomial multiplication and binary elimination.  Thus all
+check-to-variable outputs cost $O(d_cp^3)$ bits with prefix--suffix
+combinations, rather than $O(d_c^2p^3)$ when recomputed independently.
+
+\begin{example}[Check-message update over $\F_{256}$]
+Compute the output to $X_0$ from
+$X_0+\mathtt{02}X_1+X_2=0$.  Let
+$K_1=\operatorname{span}\{\mathtt{29},\mathtt{0a}\}$ and
+$K_2=\operatorname{span}\{\mathtt{99},\mathtt{b0}\}$, with
+$f_1(\mathtt{29})=f_1(\mathtt{0a})=0$ and
+$f_2(\mathtt{99})=1$, $f_2(\mathtt{b0})=0$.  Scaling first gives
+\begin{equation}
+ L_1=\mathtt{02}^{-1}K_1
+ =\operatorname{span}\{\mathtt{99},\mathtt{05}\},\qquad L_2=K_2.
+ \label{eq:check-example-scale}
+\end{equation}
+Binary elimination in \eqref{eq:nullspace} then returns
+$U=L_1\cap L_2=\operatorname{span}\{\mathtt{99}\}$.  For its basis element
+$u=\mathtt{99}$,
+$g_1(u)=f_1(\mathtt{02}u)=f_1(\mathtt{29})=0$ and $g_2(u)=f_2(u)=1$.
+Since the target check coefficient is one, the output is
+\begin{equation}
+ K_{m\to0}=\operatorname{span}\{\mathtt{99}\},\qquad
+ f_{m\to0}(\mathtt{99})=0\oplus1=1.
+ \label{eq:check-example-output}
+\end{equation}
+Thus the decoder learns $\Tr(\mathtt{99}X_0)=1$.  The entire sequence---scale,
+intersection, value XOR, and output---never constructs a 255-entry membership
+table.
+\end{example}
+
+\section{Exact Equivalence}
+\label{sec:exact-equivalence}
+
+We use the explicit candidate-set Savin decoder defined in
+Section~\ref{sec:candidate-savin} as the
+reference~\cite{savin2008}.  Its check and variable updates are
+\eqref{eq:candidate-check} and \eqref{eq:candidate-variable}, respectively.
+We first verify that the compressed check rule preserves the complete affine
+set, including its coset offset.
+
+\begin{proposition}
+\label{prop:check-exact}
+If every incoming compressed message represents its candidate set through
+\eqref{eq:affine}, then \eqref{eq:check-update} represents exactly the candidate
+set in \eqref{eq:candidate-check}.
+\end{proposition}
+\begin{proof}
+Write $\mathcal C_{j\to m}=x_j+V_j$.  The set in
+\eqref{eq:candidate-check} is affine with direction
+$h_{mi}^{-1}\sum_{j\ne i}h_{mj}V_j$.  A coefficient $a$ annihilates this
+direction if and only if, with $u=ah_{mi}^{-1}$,
+$uh_{mj}\in V_j^\perp=K_{j\to m}$ for every $j\ne i$.  Equivalently,
+$u\in\bigcap_{j\ne i}L_j=U_{m\to i}$ and $a=uh_{mi}$.  Thus its complete
+annihilator is exactly $K_{m\to i}=h_{mi}U_{m\to i}$.  Taking the trace of
+$u$ times \eqref{eq:check} gives the offset value in
+\eqref{eq:check-update}.  Proposition~\ref{prop:message-space} then proves equality
+of the affine sets.
+\end{proof}
+
+Proposition~\ref{prop:check-exact}, together with
+Lemma~\ref{lem:span-intersection}, establishes local equivalence between the
+compressed decoder and the candidate-set decoder.
+
+The extended-binary decoder is defined in
+Section~\ref{sec:extended-binary}.  Its simplex-code closure makes a basis of
+the recovered indices together with their values exactly the compressed RREF
+message.
+
+\begin{lemma}[Extended-binary message isomorphism]
+\label{lem:extended-isomorphism}
+After closure under all simplex-code constraints, the recovered extended-binary
+indices together with zero
+form a coefficient subspace $K$, and their bit values define a linear map
+$f:K\to\F_2$.  Conversely, expanding $(K,f)$ recovers exactly the nonzero
+indices in $K$.  The extended-binary check update and \eqref{eq:check-update} correspond
+under this bijection.
+\end{lemma}
+\begin{proof}
+Simplex-code constraint propagation inserts $a+b$ with value
+$f(a)\oplus f(b)$, so closure produces
+precisely the span of the initially recovered indices and the unique linear
+extension of their values.  For target index $a$, set $u=ah_{mi}^{-1}$.  The
+associated extended check can recover $\alpha_{i,a}$ exactly when every
+$\alpha_{j,uh_{mj}}$ is known, i.e., exactly when
+$u\in\bigcap_{j\ne i}h_{mj}^{-1}K_{j\to m}$.  Its XOR value is
+\eqref{eq:check-update}.  Thus both the domain and values coincide.
+\end{proof}
+
+The lemma states that closure under all simplex-code constraints
+stores the same mathematical message as the compressed basis; only the
+representation is different.
+
+For the exact nonbinary SPA defined in Section~\ref{sec:exact-spa}, support
+maps its probability updates to set updates:
+\begin{align}
+ \supp\!\left(\prod_k Q_k\right)&=\bigcap_k\supp(Q_k),\\
+ \supp(Q_1*_{\oplus}Q_2)&=\supp(Q_1)+\supp(Q_2),
+ \label{eq:support-semiring}
+\end{align}
+because all summands are nonnegative.  Field-label permutations preserve
+support.  Thus the exact SPA support follows the same equations as
+\eqref{eq:candidate-check}.
+
+Support equality determines erasure decisions but not probability-based error
+measures.  The next lemma records the additional property of SPA messages
+induced by a BEC.
+
+\begin{lemma}[BEC uniformity]
+\label{lem:bec-uniform}
+With uniform BEC channel likelihoods, every normalized nonbinary SPA message is
+uniform on an affine support.
+\end{lemma}
+\begin{proof}
+The channel likelihood is uniform on the affine set of symbols consistent with
+the received bits.  A pointwise product of uniform messages is constant on the
+intersection of their supports.  For the check update, the finite-field sum is a
+linear map from a product of direction spaces onto their sum; all nonempty
+fibers are cosets of its kernel and therefore have the same cardinality.  Hence
+convolution is uniform on the affine set sum.  Normalization and field-label
+permutations preserve uniformity, so induction proves the claim.
+\end{proof}
+
+For the statement below, the frame-error rate (FER) is the fraction of frames
+for which at least one posterior is nonsingleton.  The expected bit-error rate
+(BER) under uniform random guessing selects each symbol uniformly from its
+posterior support; equivalently, each
+unfixed binary coordinate contributes error probability one half.  The
+preceding local results now combine into the main equivalence theorem.
+
+\begin{theorem}[Exact one-step and iterative equivalence]
+\label{thm:four-way-equivalence}
+Assume the observation is consistent with at least one codeword.  Map every
+trace-constraint message to $\mathcal A(K,f)$ by
+\eqref{eq:message-space-map}, expand every extended-binary message after
+simplex-code closure, and map every exact SPA message to its support.  Under
+these maps, channel initialization and each complete variable-to-check,
+check-to-variable, and posterior update of the four decoders commute: for any
+mutually corresponding incoming messages, their outgoing candidate sets are
+identical.  Specifically, a variable update gives the intersection in
+\eqref{eq:candidate-variable}, and a check update gives the weighted set sum
+in \eqref{eq:candidate-check}.  On the BEC, the exact SPA output is additionally
+uniform on this common affine support.
+
+Consequently, when the four decoders start from the same bit-wise BEC
+observation and use the same flooding schedule, their variable-to-check,
+check-to-variable, and posterior supports are identical after every
+iteration.  They therefore have identical decoding-success decisions,
+residual bit erasures, FER, expected BER under uniform random guessing within
+each posterior support, and converged support fixed points.
+\end{theorem}
+\begin{proof}
+Channel supports agree by the dual-basis identity \eqref{eq:dual}.  Assuming
+incoming supports agree, Lemma~\ref{lem:span-intersection} proves the variable
+step, Proposition~\ref{prop:check-exact} proves the candidate-set check step,
+Lemma~\ref{lem:extended-isomorphism} proves the extended-binary step, and
+\eqref{eq:support-semiring} proves the SPA step.  Induction over flooding
+iterations proves support equality.  Lemma~\ref{lem:bec-uniform} shows that
+SPA assigns equal probability to all supported candidates.  Each unfixed binary
+coordinate is balanced on an affine support, so uniform selection from that
+support gives error probability $1/2$ on the coordinate and proves the stated
+expected-BER consequence.
+\end{proof}
+
+The first paragraph of Theorem~\ref{thm:four-way-equivalence} is the local
+equivalence statement: it identifies the update maps under the message
+correspondences, rather than assuming equal outputs.  The second paragraph is
+then an induction consequence of the common initialization and flooding
+schedule.
+
+One flooding iteration here means a check update from variable messages after
+simplex-code constraint closure, followed by a variable update and closure
+under all simplex-code constraints.  This convention aligns one compressed
+span operation with one extended-binary constraint-propagation step.
+
+\section{Engineering Consequences, Validation, and Conclusion}
+\label{sec:engineering-validation}
+
+\subsection{Representation and Complexity Comparison}
+
+Table~\ref{tab:representations} compares the exact message representations and
+node costs defined in Sections~II and III.  On the BEC they have identical
+supports and decoding outcomes by Theorem~\ref{thm:four-way-equivalence}; only
+their stored data and local operations differ.  The conventional
+representations scale with $q=2^p$, whereas the proposed representation uses
+at most $p(p+1)$ bits.  A discrete memoryless channel (DMC) generally requires
+symbol probabilities rather than support alone.
+
+\begin{table}[H]
+\caption{Conventional Exact Representations and the Proposed Method
+($q=2^p$)}
+\label{tab:representations}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.13\textwidth}
+  >{\raggedright\arraybackslash}p{0.16\textwidth}
+  >{\raggedright\arraybackslash}p{0.22\textwidth}
+  >{\centering\arraybackslash}p{0.12\textwidth}
+  >{\centering\arraybackslash}p{0.12\textwidth}
+  >{\raggedright\arraybackslash}X@{}}
+\toprule
+Method & Directed message & Main local operations & One flooding iteration &
+BEC relation & General DMC \\
+\midrule
+Candidate-set Savin (Sec.~\ref{sec:candidate-savin}) & $q$-bit indicator vector & Variable: set intersection;
+check: weighted set sum & $O(Eq^2)$\footnotemark[1] & Exact, identical & No \\
+$(q-1)$-coordinate extended-binary Savin (Sec.~\ref{sec:extended-binary}) & $q-1$ ternary states & Simplex-code
+constraint propagation and
+binary erasure propagation & $O(Eq)$\footnotemark[2] & Exact, identical & No \\
+Exact nonbinary SPA (Sec.~\ref{sec:exact-spa}) & $q$ nonnegative reals & Variable: product; check:
+finite-field additive convolution & $O(Eq\log q)$\footnotemark[3] &
+Exact, identical & Yes \\
+Proposed augmented RREF (Sec.~\ref{sec:basis-compressed}) & At most $p(p+1)$ bits & Variable: trace-constraint
+span; check: scaled-subspace intersection with value-map addition &
+$O(Ep^3)$\footnotemark[4] & Exact, identical & No \\
+\bottomrule
+\end{tabularx}
+\vspace{2pt}
+
+\parbox{0.98\textwidth}{\footnotesize
+\footnotemark[1] Bounded degree and explicit pairwise set sums in the reference
+implementation.
+\footnotemark[2] Bounded degree while processing all $q-1$ coordinates
+~\cite{savin2009}.
+\footnotemark[3] With a Walsh--Hadamard transform~\cite{declercq2007}.
+\footnotemark[4] Algorithmic bit complexity with the prefix--suffix cumulative
+updates of Section~III; approximately $O(Ep^2)$ word operations when rows fit
+in a few machine words.  Here $E$ is the number of Tanner-graph edges.}
+\end{table}
+
+For $p=8$, the four directed messages require, respectively, 256 bits, 255
+ternary states, 256 real numbers, and at most 72 bits.  The last representation
+is exact: it stores the independent trace equations without discarding
+candidates.  Its flooding cost is $O(Ep^3)$ bit operations, or approximately
+$O(Ep^2)$ machine-word operations when a row fits in a few words.  On a general
+DMC, exact SPA must retain $q$ probabilities; Walsh--Hadamard check updates cost
+$O(Eq\log q)$~\cite{declercq2007}, and the basis compression does not apply.
+The checked-in compressed decoder implements the prefix--suffix updates for
+both node types.  A direct per-edge check-update routine is retained as an
+independent implementation path for local regression tests.  The workflow
+times below are end-to-end reproducibility measurements, not a speed
+comparison between these routines.
+
+\subsection{Verification Methodology}
+
+Validation is specialized to $p=8$ and uses the field and dual basis of
+Example~1.  The four implementations share one Tanner graph and flooding
+schedule, but store messages as a 256-bit mask, 255 ternary coordinates, 256
+probabilities, or at most eight augmented-RREF rows.  A frame fails if any
+posterior is nonsingleton.  Expected BER uses uniform guessing within each
+posterior, so each residual bit erasure contributes probability $1/2$.
+
+\begin{enumerate}
+\item Exhaustive field, trace, dual-basis, and inverse tests, followed by RREF
+and subspace operations checked against explicit enumeration.
+\item Random variable- and check-node tests, including 200 variable instances
+and 100 checks of degrees two through six.  Additional tests compare every
+prefix--suffix check output with direct recomputation for degrees one through
+eight.
+\item Iteration-wise four-decoder comparison on a loopy $3\times4$ graph, and
+all $2^{16}=65{,}536$ erasure patterns for a small degree-two check.
+\item A paired 200-sample Monte Carlo comparison on a
+$(d_v,d_c)=(3,6)$ graph using identical erasure patterns.
+\end{enumerate}
+
+The random tests and channel samples use seed 20260811; the Monte Carlo edge
+labels use seed 20289828.  Comparisons use no tolerance and a 50-iteration cap;
+all samples converge.
+
+\subsection{Results}
+\label{sec:results}
+
+All algebraic and decoding checks passed.  Table~\ref{tab:results} summarizes
+the exhaustive and paired experiments executed on an Apple M4 Pro.
+
+\begin{table}[!t]
+\caption{Exact BEC Equivalence Results}
+\label{tab:results}
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric & Exhaustive & Monte Carlo \\
+\midrule
+Variables $N$ & 2 & 12 \\
+Edges $E$ & 2 & 36 \\
+Patterns/samples & 65,536 & 200 \\
+Bit-erasure probability & all patterns & 0.25 \\
+Compared decoders & 4 & 2 \\
+Posterior-support matches & 65,536 & 200 \\
+Frame failures & 45,120 & 27 \\
+FER & --- & 0.135 \\
+Residual erased bits & --- & 789 \\
+Residual bit-erasure rate & --- & 0.04109375 \\
+Expected BER under uniform random guessing & --- & 0.020546875 \\
+Mean flooding iterations & --- & 4.84 \\
+Workflow wall-clock time (s) & 25.36 & 14.46 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The exhaustive test produced 20,416 successes and 45,120 failures, identically
+for all four representations.  Every Monte Carlo sample also matched in all
+posterior sets, iteration counts, and convergence decisions.  The timings are
+reference measurements, not a speed comparison, and the 200-sample FER is not
+a precise performance estimate.
+
+\subsection{Threats to Validity}
+
+Shared finite-field and graph routines can hide common defects; explicit
+enumeration, the probability-domain SPA path, and direct-versus-prefix--suffix
+tests reduce this risk without eliminating it.  The experiments cover one
+field polynomial, small graphs, and modest samples.  The exhaustive and Monte
+Carlo tests use the all-zero codeword; nonzero affine offsets are covered only
+by the random local and loopy-graph tests.  The evidence validates the stated
+implementation cases but does not establish ensemble performance, scalability,
+or a speed advantage.
+
+\subsection{Conclusion}
+
+For every $q=2^p$, at most $p$ augmented trace equations exactly represent a
+BEC message.  Their non-enumerative prefix--suffix updates use at most
+$p(p+1)$ bits and $O(Ep^3)$ bit operations per iteration and are equivalent to
+the three exact reference decoders.  The $\F_{256}$ artifact verifies the
+$p=8$ implementation, including equality between direct and prefix--suffix
+check updates.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

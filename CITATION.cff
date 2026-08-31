@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this artifact, please cite the repository and accompanying paper."
+title: "Exact Basis-Compressed Savin Decoding over GF(2^p) on Bit-Wise Erasure Channels"
+type: software
+authors:
+  - family-names: Kasai
+    given-names: Kenta
+date-released: 2026-08-31
+repository-code: "https://github.com/kasaikenta/gf256-savin-decoder"
+url: "https://github.com/kasaikenta/gf256-savin-decoder"

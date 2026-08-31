@@ -1,0 +1,38 @@
+{
+  "environment": {
+    "machine": "arm64",
+    "platform": "macOS-15.4.1-arm64-arm-64bit-Mach-O",
+    "python": "3.14.6"
+  },
+  "exhaustive": {
+    "decoders_compared": 4,
+    "failures": 45120,
+    "patterns": 65536,
+    "samplewise_match": true,
+    "seconds": 25.363514958065934,
+    "successes": 20416
+  },
+  "field_modulus": "0x11b",
+  "monte_carlo": {
+    "all_converged": true,
+    "all_zero_codeword": true,
+    "ber_erasure_rate": 0.04109375,
+    "bit_erasure_probability": 0.25,
+    "candidate_mean_iterations": 4.84,
+    "compressed_mean_iterations": 4.84,
+    "edges": 36,
+    "expected_ber_under_random_ties": 0.020546875,
+    "fer": 0.135,
+    "frame_errors": 27,
+    "graph_seed": 20289828,
+    "graph_sha256": "92798f0940b404ff7124148e8083dd262f2fbe0b3c2a86ae38cea9759359a961",
+    "max_iterations": 50,
+    "n": 12,
+    "residual_bit_erasures": 789,
+    "samples": 200,
+    "samplewise_match": true,
+    "seconds": 14.463957874919288,
+    "seed": 20260811
+  },
+  "schema": "gf256-savin-bec-equivalence-v2"
+}

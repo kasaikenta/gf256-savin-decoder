@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+paper/build/
+paper/build_ja/
+paper/main_ja.tex
+tmp/
+output/pdf/*
+!output/pdf/basis_compressed_savin_gf2p.pdf
