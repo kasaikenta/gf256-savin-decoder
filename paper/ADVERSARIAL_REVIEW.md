@@ -240,6 +240,32 @@ finding remains and every claimed equivalence has an executable check.
   embedded fonts, rendered every page, and restricted the Git release to the
   English artifact and reproducibility materials.
 
+## Round 15 — Narrative and Evidence Hierarchy Audit
+
+- **Finding:** The manuscript read as a catalog of four decoder realizations,
+  delaying the intrinsic trace representation that carries the scientific
+  contribution.
+  **Revision:** Rewrote the abstract and introduction around the distinction
+  between alphabet-sized expansions and the canonical pair `(K,f)`.  Section
+  II now fixes reference semantics, Section III develops the intrinsic
+  representation and decoder, Section IV certifies exactness, and Section V
+  records complexity and implementation evidence.
+- **Finding:** FER, residual-error, and wall-clock rows made the validation
+  section resemble a performance study even though the experiments audit
+  message equality.
+  **Revision:** Recast the result table around posterior-support, decision,
+  and iteration-count matches and stated the additional evidence needed for
+  performance estimation.
+- **Finding:** Calling the intrinsic representation "smaller" was not valid
+  for every small value of `p`, even though its size is polynomial rather than
+  exponential in `p`.
+  **Revision:** Replaced the claim by the exact polynomial-size statement.
+- **Finding:** The first narrative rebuild left three bibliography entries on
+  an otherwise empty tenth page.
+  **Revision:** Tightened the implementation-audit presentation without
+  changing the evidence, producing a balanced nine-page paper.  All nine
+  pages were rendered and visually inspected after the final rebuild.
+
 ## Current Convergence Check
 
 - 12 unit/equivalence tests pass, including direct-versus-prefix/suffix checks.
@@ -250,8 +276,8 @@ finding remains and every claimed equivalence has an executable check.
   decisions; all samples converge.
 - The final English LaTeX log contains no error, undefined-reference,
   undefined-citation, overfull-box, or underfull-box diagnostic.
-- Structural PDF checks pass, all fonts are embedded, and every page of the
-  English PDF passes visual inspection.
+- Structural PDF checks pass, all fonts are embedded, and all nine pages of
+  the English PDF pass visual inspection.
 
 Open major findings: **0**.  Open moderate findings: **0**.  Open minor
 findings: **0**.
